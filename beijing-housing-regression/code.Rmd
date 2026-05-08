@@ -1,0 +1,220 @@
+---
+title: "Final Project"
+author: "Lydia Bao"
+date: "11/19/2023"
+output: html_document
+---
+# Data Visualization
+## response variable 的选择
+```{r}
+library(dplyr)
+library(ggplot2)
+data <- read.csv("house_price.csv")
+data <- na.omit(data)
+data$price <- as.numeric(data$price)
+data$livingRoom <- as.integer(data$livingRoom)
+data$drawingRoom <- as.integer(data$drawingRoom)
+data$bathRoom <- as.integer (data$bathRoom)
+data$floor <- as.factor(data$floor)
+data$buildingType <- as.factor(data$buildingType)
+data$constructionTime <- as.integer(data$constructionTime)
+data$renovationCondition <- as.factor(data$renovationCondition)
+data$buildingStructure <- as.factor(data$buildingStructure) 
+data$fiveYearsProperty <- as.factor(data$fiveYearsProperty)
+data$subway <- as.factor(data$subway)
+data$district <- as.factor(data$district)
+data <- na.omit(data)
+
+colnames(data)
+```
+根据以上，我们发现total price做response的话，数据太集中，可能不能达到很好的区分效果
+因此选择price，即单价作为response variable
+
+
+```{r}
+
+data %>% 
+  ggplot(aes(x = totalPrice)) +
+  geom_histogram(bins = 100) +
+  ggtitle("Histogram of Total Price")
+summary(data$price)
+data %>% 
+  ggplot(aes(x = price)) +
+  geom_histogram(bins = 100) +
+  ggtitle("Histogram of Unit Price")
+
+```
+```{r}
+data <- data %>% 
+  select(-tradeTime) %>% 
+  select(-totalPrice)
+library(GGally)
+# 假设data是包含因变量和多个自变量的数据框
+numeric_vars <- sapply(data, is.numeric)  # 找出数值型变量
+numeric_data <- data[, numeric_vars]  # 选择数值型变量的子集
+
+cor_matrix <- cor(numeric_data)  # 计算相关系数矩阵
+
+heatmap(cor_matrix, 
+        col = colorRampPalette(c("white", "red"))(100), 
+        main = "Correlation Matrix Heatmap (Numeric Variables)")
+
+#numeric_data %>% ggpairs()
+```
+
+
+```{r}
+linear_model <- lm(price~., data = data)
+summary(linear_model)
+```
+
+```{r}
+plot(fitted(linear_model), resid(linear_model))
+plot(fitted(linear_model),data$price)
+```
+
+
+```{r}
+ # Calculate standardized residuals
+ residuals_standardized <- rstandard(linear_model)
+ # Generate QQ plot data using qqnorm
+ qq_data <- qqnorm(residuals_standardized, plot.it = FALSE)
+ # Create a data frame for plotting
+ qq_df <- data.frame(Theoretical = qq_data$x, StandardizedResiduals = qq_data$y)
+ # Create the QQ plot with ggplot2
+ ggplot(qq_df, aes(x = Theoretical, y = StandardizedResiduals)) +
+   geom_point() +
+   geom_abline(slope = 1, intercept = 0, color = "blue") +
+   labs(title = "QQ Plot of Standardized Residuals",
+        x = "Theoretical Quantiles",
+        y = "Standardized Residuals") +
+   theme_minimal()
+```
+
+```{r}
+linear_model_ln <- lm(log(price)~., data = data)
+
+summary(linear_model_ln)
+```
+```{r}
+
+ # Calculate standardized residuals
+ residuals_standardized <- rstandard(linear_model_ln)
+ # Generate QQ plot data using qqnorm
+ qq_data <- qqnorm(residuals_standardized, plot.it = FALSE)
+ # Create a data frame for plotting
+ qq_df <- data.frame(Theoretical = qq_data$x, StandardizedResiduals = qq_data$y)
+ # Create the QQ plot with ggplot2
+ ggplot(qq_df, aes(x = Theoretical, y = StandardizedResiduals)) +
+   geom_point() +
+   geom_abline(slope = 1, intercept = 0, color = "blue") +
+   labs(title = "QQ Plot of Standardized Residuals",
+        x = "Theoretical Quantiles",
+        y = "Standardized Residuals") +
+   theme_minimal()
+```
+```{r}
+summary(data)
+summary(extreme_data)
+# 计算残差
+residuals <- resid(linear_model_ln)
+
+# 计算残差的一些统计量
+mean_residual <- mean(residuals)
+sd_residual <- sd(residuals)
+
+# 使用3σ原则找到极端小的残差
+extreme_residuals <- residuals[residuals < (mean_residual - 3 * sd_residual)]
+
+# 将这些极端小的残差对应的原始数据选出来
+extreme_data <- data[residuals < -8, ]
+extreme_data
+```
+
+
+
+```{r}
+plot(fitted(linear_model_ln), resid(linear_model_ln))
+plot(fitted(linear_model_ln),data$price)
+```
+```{r}
+data <- data %>% filter(price > 10000)
+
+```
+
+
+# PCA
+
+```{r}
+df_numeric <- data %>%
+  select(-price) %>% 
+  mutate(across(where(is.factor), as.numeric))
+
+stand <- function(v) (v - mean(v)) / sd(v)
+X <- as.matrix(df_numeric)
+Xs <- apply(X, 2, stand)
+
+# correlation matrix
+corr_matrix <- cor(Xs)
+
+# eigenvalues and eigenvectors
+fit.pca1 <- eigen(corr_matrix)
+
+v1 <- fit.pca1$vectors # pc direction
+rownames(v1)<-colnames(X)
+u1 <- Xs %*% v1 # pc
+
+pc <-  round(u1[,1:10],3)
+# The cumulative proportion of variation explained
+cumsum_proportion <- round(cumsum(fit.pca1$values) / sum(fit.pca1$values),3)
+cumsum_proportion[1:10]
+
+# scree plot
+amt.var<-fit.pca1$values
+plot(amt.var,xlab="Number of components",ylab="Amount of variation",type="b")
+
+```
+
+
+```{r}
+# Add the first ten principal components back to the original data
+data$PC1 <- pc[,1]
+data$PC2 <- pc[,2]
+data$PC3 <- pc[,3]
+data$PC4 <- pc[,4]
+data$PC5 <- pc[,5]
+data$PC6 <- pc[,6]
+data$PC7 <- pc[,7]
+data$PC8 <- pc[,8]
+data$PC9 <- pc[,9]
+data$PC10 <- pc[,10]
+
+# Create the linear regression model
+model <- lm(price ~ PC1 + PC2 + PC3, data = data)
+
+# Print the summary of the model
+summary(model)
+```
+
+
+
+```{r}
+plot(fitted(model), resid(model))
+
+
+ # Calculate standardized residuals
+ residuals_standardized <- rstandard(model)
+ # Generate QQ plot data using qqnorm
+ qq_data <- qqnorm(residuals_standardized, plot.it = FALSE)
+ # Create a data frame for plotting
+ qq_df <- data.frame(Theoretical = qq_data$x, StandardizedResiduals = qq_data$y)
+ # Create the QQ plot with ggplot2
+ ggplot(qq_df, aes(x = Theoretical, y = StandardizedResiduals)) +
+   geom_point() +
+   geom_abline(slope = 1, intercept = 0, color = "blue") +
+   labs(title = "QQ Plot of Standardized Residuals",
+        x = "Theoretical Quantiles",
+        y = "Standardized Residuals") +
+   theme_minimal()
+```
+
